@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ejemplo de uso - Plugin de Citas Ingrid</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+            background-color: #f8f9fa;
+        }
+        
+        .demo-section {
+            background: white;
+            padding: 2rem;
+            margin: 2rem 0;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 29, 85, 0.1);
+        }
+        
+        h1, h2 {
+            color: #001D55;
+        }
+        
+        .button-examples {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin: 2rem 0;
+        }
+        
+        /* .appointment-button {
+            background-color: #001D55;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            text-decoration: none;
+        }
+        
+        .appointment-button:hover {
+            background-color: #002a7a;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px rgba(0, 29, 85, 0.1);
+            color: white;
+            text-decoration: none;
+        } */
+        
+        .appointment-button.yellow {
+            background-color: #F4B008;
+            color: #001D55;
+        }
+        
+        .appointment-button.yellow:hover {
+            background-color: #e6a000;
+            color: #001D55;
+        }
+        
+        .appointment-button.outline {
+            background-color: transparent;
+            color: #001D55;
+            border: 2px solid #001D55;
+        }
+        
+        .appointment-button.outline:hover {
+            background-color: #001D55;
+            color: white;
+        }
+        
+        .code-block {
+            background: #f1f3f4;
+            border: 1px solid #dadce0;
+            border-radius: 4px;
+            padding: 1rem;
+            font-family: 'Courier New', monospace;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        
+        .note {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 1rem;
+            margin: 1rem 0;
+        }
+        
+        .warning {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 1rem;
+            margin: 1rem 0;
+        }
+    </style>
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+</head>
+<body>
+    <div class="demo-section">
+        <h1><i class="bi bi-calendar-heart"></i> Plugin de Citas Ingrid - Ejemplo de Uso</h1>
+        <p>Este es un ejemplo de cómo funciona el plugin de citas en una página web. Cualquier botón con la clase <code>appointment-button</code> abrirá automáticamente el modal de citas.</p>
+    </div>
+    
+    <div class="demo-section">
+        <h2><i class="bi bi-gear-fill"></i> Configuración en WordPress</h2>
+        <p>Para usar este plugin en WordPress, simplemente:</p>
+        <ol>
+            <li>Instala y activa el plugin</li>
+            <li>Usa el shortcode <code>[appointment_booking]</code> en cualquier página o post</li>
+            <li>O agrega la clase <code>appointment-button</code> a cualquier botón existente</li>
+        </ol>
+        
+        <div class="code-block">
+            &lt;!-- Shortcode de WordPress --&gt;<br>
+            [appointment_booking button_text="Reservar Cita Ahora"]<br><br>
+            
+            &lt;!-- O cualquier botón HTML con la clase --&gt;<br>
+            &lt;button class="appointment-button"&gt;<br>
+            &nbsp;&nbsp;&lt;i class="bi bi-calendar-plus"&gt;&lt;/i&gt;<br>
+            &nbsp;&nbsp;Agendar Cita<br>
+            &lt;/button&gt;
+        </div>
+    </div>
+    
+    <div class="demo-section">
+        <h2><i class="bi bi-mouse-fill"></i> Ejemplos de Botones</h2>
+        <p>Haz clic en cualquiera de estos botones para abrir el modal de citas:</p>
+        
+        <div class="button-examples">
+            <button class="appointment-button">
+                <i class="bi bi-calendar-plus"></i>
+                Reservar Cita
+            </button>
+            
+            <button class="appointment-button yellow">
+                <i class="bi bi-clock-fill"></i>
+                Agendar Ahora
+            </button>
+            
+            <button class="appointment-button outline">
+                <i class="bi bi-person-plus"></i>
+                Nueva Cita
+            </button>
+            
+            <a href="#" class="appointment-button">
+                <i class="bi bi-calendar-heart"></i>
+                Consulta Gratis
+            </a>
+            
+            <button class="appointment-button">
+                <i class="bi bi-telephone-fill"></i>
+                Contactar
+            </button>
+            
+            <button class="appointment-button yellow">
+                <i class="bi bi-chat-dots-fill"></i>
+                Hablar Ahora
+            </button>
+        </div>
+    </div>
+    
+    <div class="demo-section">
+        <h2><i class="bi bi-info-circle-fill"></i> Características del Plugin</h2>
+        <ul>
+            <li><strong>Calendario interactivo</strong> - Selección visual de fechas disponibles con navegación mejorada</li>
+            <li><strong>Horarios configurables</strong> - L-V 9:00-18:00, Sáb 9:00-15:00</li>
+            <li><strong>Proceso de 4 pasos</strong> - Flujo organizado y claro para el usuario</li>
+            <li><strong>Formulario completo</strong> - Datos personales y de contacto con validación</li>
+            <li><strong>Paso de confirmación</strong> - Revisión completa antes del pago</li>
+            <li><strong>Validación automática</strong> - Mínimo 1 día de anticipación</li>
+            <li><strong>Integración con pagos</strong> - Redirección directa a SepPay sin confirmaciones</li>
+            <li><strong>Panel de administración</strong> - Gestión completa desde WordPress</li>
+            <li><strong>Triggers globales</strong> - Cualquier botón con clase "appointment-button"</li>
+            <li><strong>Bootstrap Icons</strong> - Iconografía moderna y consistente</li>
+            <li><strong>Responsive</strong> - Funciona perfectamente en móviles y desktop</li>
+            <li><strong>Emails automáticos</strong> - Confirmaciones y notificaciones</li>
+        </ul>
+    </div>
+    
+    <div class="demo-section">
+        <h2><i class="bi bi-credit-card-fill"></i> Flujo de Pago</h2>
+        <div class="note">
+            <strong>Nuevo:</strong> Después de confirmar los datos, el usuario será dirigido a la pasarela de pago SepPay para completar la transacción.
+        </div>
+        
+        <div class="warning">
+            <strong>Importante:</strong> Si el monto pagado no es correcto, la cita será automáticamente cancelada. Los usuarios deben completar el pago por el valor exacto.
+        </div>
+        
+        <p><strong>Proceso actualizado (4 pasos):</strong></p>
+        <ol>
+            <li><strong>Selección:</strong> Usuario selecciona fecha y hora disponible</li>
+            <li><strong>Información de contacto:</strong> Completa formulario con datos personales</li>
+            <li><strong>Confirmación:</strong> Revisa toda la información antes de proceder</li>
+            <li><strong>Pago:</strong> Es redirigido automáticamente a SepPay (sin confirmación)</li>
+            <li><strong>Finalización:</strong> Cita confirmada tras pago exitoso</li>
+        </ol>
+    </div>
+    
+    <div class="demo-section">
+        <h2><i class="bi bi-keyboard-fill"></i> Atajos de Teclado</h2>
+        <p>También puedes abrir el modal usando:</p>
+        <div class="code-block">
+            <strong>Ctrl + Shift + A</strong> - Abrir modal de citas<br>
+            <strong>Escape</strong> - Cerrar modal
+        </div>
+    </div>
+
+    <!-- Nota: En WordPress, estos scripts se cargan automáticamente -->
+    <script>
+        // Simulación del plugin para la demo
+        console.log('Demo: Plugin de citas cargado');
+        console.log('En WordPress, esto se maneja automáticamente por el plugin');
+        
+        // Agregar event listeners a los botones de demo
+        document.querySelectorAll('.appointment-button').forEach(button => {
+            button.addEventListener('click', function(e) {
+                e.preventDefault();
+                alert('¡Demo! En WordPress, esto abriría el modal de citas real.\n\nEste botón tiene la clase "appointment-button" que el plugin detecta automáticamente.');
+            });
+        });
+        
+        // Simular shortcut
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.shiftKey && e.key === 'A') {
+                e.preventDefault();
+                alert('¡Shortcut activado! Ctrl + Shift + A\n\nEn WordPress, esto abriría el modal de citas.');
+            }
+        });
+    </script>
+</body>
+</html>
