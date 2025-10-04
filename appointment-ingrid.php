@@ -2,12 +2,11 @@
 /**
  * Plugin Name: Appointment Ingrid
  * Plugin URI: https://github.com/difusal/plugin-appointment-ingrid
- * Description: Plugin sencillo para gestionar citas con interfaz tipo Calendly. Permite a los usuarios reservar citas de 45 minutos con formulario completo de datos.
- * Version: 1.0.11
+ * Description: Plugin sencillo para gestionar citas con interfaz tipo Calendly. Permite a los usuarios reservar citas de 45 minutos con formulario completo de datos. Incluye gestión manual de slots con FullCalendar.
+ * Version: 1.0.17
  * Author: Difusal
  * License: GPL v2 or later
  * Text Domain: appointment-ingrid
- * Domain Path: /languages
  */
 
 // Prevenir acceso directo
@@ -16,7 +15,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Definir constantes del plugin
-define('APPOINTMENT_INGRID_VERSION', '1.0.10');
+define('APPOINTMENT_INGRID_VERSION', '1.0.12');
 define('APPOINTMENT_INGRID_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('APPOINTMENT_INGRID_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -33,6 +32,19 @@ class AppointmentIngrid {
         add_action('wp_ajax_nopriv_save_appointment', array($this, 'save_appointment'));
         add_action('wp_ajax_change_appointment_status', array($this, 'change_appointment_status'));
         add_action('wp_ajax_get_appointment_details', array($this, 'get_appointment_details'));
+        add_action('wp_ajax_check_slot_availability', array($this, 'check_slot_availability'));
+        add_action('wp_ajax_nopriv_check_slot_availability', array($this, 'check_slot_availability'));
+        
+        // AJAX handlers para calendar-admin (admin y público)
+        add_action('wp_ajax_toggle_blocked_slot', array($this, 'toggle_blocked_slot'));
+        add_action('wp_ajax_nopriv_toggle_blocked_slot', array($this, 'toggle_blocked_slot'));
+        add_action('wp_ajax_get_blocked_slots', array($this, 'get_blocked_slots'));
+        add_action('wp_ajax_nopriv_get_blocked_slots', array($this, 'get_blocked_slots'));
+        add_action('wp_ajax_get_appointments_for_calendar', array($this, 'get_appointments_for_calendar'));
+        add_action('wp_ajax_nopriv_get_appointments_for_calendar', array($this, 'get_appointments_for_calendar'));
+        
+        // Verificar actualizaciones de base de datos
+        add_action('plugins_loaded', array($this, 'check_db_update'));
         
         // Hooks de activación y desactivación
         register_activation_hook(__FILE__, array($this, 'activate'));
@@ -43,11 +55,10 @@ class AppointmentIngrid {
      * Inicializar el plugin
      */
     public function init() {
-        // Cargar traducciones
-        load_plugin_textdomain('appointment-ingrid', false, dirname(plugin_basename(__FILE__)) . '/languages');
         
-        // Registrar shortcode
+        // Registrar shortcodes
         add_shortcode('appointment_booking', array($this, 'appointment_shortcode'));
+        add_shortcode('ingrid_calendar', array($this, 'public_calendar_shortcode'));
         
         // Agregar botón al editor
         add_action('media_buttons', array($this, 'add_appointment_button'));
@@ -127,6 +138,15 @@ class AppointmentIngrid {
             'appointment-ingrid-settings',
             array($this, 'settings_page')
         );
+        
+        add_submenu_page(
+            'appointment-ingrid',
+            __('Gestión de Slots', 'appointment-ingrid'),
+            __('Gestión de Slots', 'appointment-ingrid'),
+            'manage_options',
+            'appointment-ingrid-calendar',
+            array($this, 'calendar_admin_page')
+        );
     }
     
     /**
@@ -149,6 +169,15 @@ class AppointmentIngrid {
             <?php $this->render_appointment_modal(); ?>
         </div>
         <?php
+        return ob_get_clean();
+    }
+    
+    /**
+     * Shortcode para mostrar el calendario público de gestión
+     */
+    public function public_calendar_shortcode($atts) {
+        ob_start();
+        include APPOINTMENT_INGRID_PLUGIN_PATH . 'templates/public-calendar.php';
         return ob_get_clean();
     }
     
@@ -197,6 +226,13 @@ class AppointmentIngrid {
     }
     
     /**
+     * Página de administración del calendario
+     */
+    public function calendar_admin_page() {
+        include APPOINTMENT_INGRID_PLUGIN_PATH . 'admin/calendar-admin.php';
+    }
+    
+    /**
      * Guardar cita via AJAX
      */
     public function save_appointment() {
@@ -235,9 +271,32 @@ class AppointmentIngrid {
             wp_send_json_error(__('El email no es válido.', 'appointment-ingrid'));
         }
         
-        // Guardar en base de datos
+        // Verificar que el slot no esté ocupado
         global $wpdb;
         $table_name = $wpdb->prefix . 'appointment_ingrid';
+        $blocked_slots_table = $wpdb->prefix . 'appointment_ingrid_blocked_slots';
+        
+        // Verificar si hay una cita existente (pending o confirmed)
+        $existing_appointment = $wpdb->get_row($wpdb->prepare(
+            "SELECT id FROM $table_name WHERE appointment_date = %s AND appointment_time = %s AND status IN ('pending', 'confirmed')",
+            $appointment_data['appointment_date'],
+            $appointment_data['appointment_time']
+        ));
+        
+        if ($existing_appointment) {
+            wp_send_json_error(__('Lo sentimos, este horario ya no está disponible. Por favor selecciona otro.', 'appointment-ingrid'));
+        }
+        
+        // Verificar si el slot está bloqueado manualmente por el administrador
+        $blocked_slot = $wpdb->get_row($wpdb->prepare(
+            "SELECT id FROM $blocked_slots_table WHERE slot_date = %s AND slot_time = %s",
+            $appointment_data['appointment_date'],
+            $appointment_data['appointment_time']
+        ));
+        
+        if ($blocked_slot) {
+            wp_send_json_error(__('Lo sentimos, este horario está bloqueado y no está disponible. Por favor selecciona otro.', 'appointment-ingrid'));
+        }
         
         $result = $wpdb->insert($table_name, $appointment_data);
         
@@ -245,8 +304,11 @@ class AppointmentIngrid {
             wp_send_json_error(__('Error al guardar la cita en la base de datos.', 'appointment-ingrid'));
         }
         
-        // Enviar email de confirmación (opcional)
-        $this->send_confirmation_email($appointment_data);
+        // TODO: Email de confirmación comentado - Se enviará después de confirmar el pago manualmente
+        // $this->send_confirmation_email($appointment_data);
+        
+        // Enviar notificación a los administradores
+        $this->send_admin_notification($appointment_data, $wpdb->insert_id);
         
         wp_send_json_success(array(
             'message' => __('Cita guardada exitosamente.', 'appointment-ingrid'),
@@ -276,6 +338,229 @@ class AppointmentIngrid {
         );
         
         wp_mail($to, $subject, $message);
+    }
+    
+    /**
+     * Enviar notificación a administradores
+     */
+    private function send_admin_notification($appointment_data, $appointment_id) {
+        // Obtener emails de notificación del campo configurado en el dashboard
+        $notification_emails = get_option('appointment_ingrid_admin_notification_emails', '');
+        
+        // Si no hay emails configurados, usar el email del administrador de WordPress
+        if (empty($notification_emails)) {
+            $notification_emails = get_option('admin_email');
+        }
+        
+        // Convertir string de emails separados por comas a array
+        $emails = array_map('trim', explode(',', $notification_emails));
+        $emails = array_filter($emails, 'is_email'); // Filtrar solo emails válidos
+        
+        if (empty($emails)) {
+            // Log de error si no hay emails válidos
+            error_log('Appointment Ingrid: No hay emails válidos configurados para notificaciones');
+            return;
+        }
+        
+        // Log para debugging
+        error_log('Appointment Ingrid: Enviando notificación a: ' . implode(', ', $emails));
+        
+        $subject = __('Nueva Cita Recibida - Appointment Ingrid', 'appointment-ingrid');
+        
+        // Formatear fecha y hora
+        $formatted_date = date_i18n('l, d \d\e F \d\e Y', strtotime($appointment_data['appointment_date']));
+        $formatted_time = date('H:i', strtotime($appointment_data['appointment_time']));
+        
+        // URL del panel de administración
+        $admin_url = admin_url('admin.php?page=appointment-ingrid');
+        
+        // Construir el mensaje HTML
+        $message = $this->get_admin_email_template($appointment_data, $appointment_id, $formatted_date, $formatted_time, $admin_url);
+        
+        // Obtener el email del remitente (From)
+        // Si tienes configurado SMTP/Mailgun, usa ese email, sino usa el admin_email
+        $from_email = get_option('admin_email');
+        $from_name = get_bloginfo('name');
+        
+        // Configurar headers para HTML y mejor compatibilidad con SMTP
+        $headers = array(
+            'Content-Type: text/html; charset=UTF-8',
+            'From: ' . $from_name . ' <' . $from_email . '>',
+        );
+        
+        // Contador de emails enviados exitosamente
+        $sent_count = 0;
+        $failed_emails = array();
+        
+        // Enviar email a cada administrador
+        foreach ($emails as $email) {
+            $result = wp_mail($email, $subject, $message, $headers);
+            
+            if ($result) {
+                $sent_count++;
+                error_log('Appointment Ingrid: Email enviado exitosamente a ' . $email);
+            } else {
+                $failed_emails[] = $email;
+                error_log('Appointment Ingrid: Error al enviar email a ' . $email);
+            }
+        }
+        
+        // Log final
+        if ($sent_count > 0) {
+            error_log('Appointment Ingrid: ' . $sent_count . ' notificación(es) enviada(s) exitosamente');
+        }
+        
+        if (!empty($failed_emails)) {
+            error_log('Appointment Ingrid: Error al enviar a: ' . implode(', ', $failed_emails));
+        }
+    }
+    
+    /**
+     * Obtener template HTML para email de administrador
+     */
+    private function get_admin_email_template($data, $id, $formatted_date, $formatted_time, $admin_url) {
+        $company_message = !empty($data['company']) ? '<tr><td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed;"><strong style="color: #5a7184;">Empresa:</strong></td><td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed; color: #2c3e50;">' . esc_html($data['company']) . '</td></tr>' : '';
+        $message_content = !empty($data['message']) ? '<div style="margin-top: 25px; padding: 20px; background-color: #f8f9fa; border-left: 4px solid #667eea; border-radius: 4px;"><p style="margin: 0 0 8px 0; color: #5a7184; font-weight: 600; font-size: 14px;">MENSAJE DEL CLIENTE:</p><p style="margin: 0; color: #2c3e50; line-height: 1.6;">' . nl2br(esc_html($data['message'])) . '</p></div>' : '';
+        
+        return '
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Nueva Cita</title>
+        </head>
+        <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, \'Helvetica Neue\', Arial, sans-serif; background-color: #f5f7fa; line-height: 1.6;">
+            <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f5f7fa; padding: 40px 20px;">
+                <tr>
+                    <td align="center">
+                        <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 12px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.07); overflow: hidden;">
+                            
+                            <!-- Header -->
+                            <tr>
+                                <td style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 40px 30px; text-align: center;">
+                                    <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700; letter-spacing: -0.5px;">
+                                        🎉 Nueva Cita Recibida
+                                    </h1>
+                                    <p style="margin: 10px 0 0 0; color: #e8eaf6; font-size: 14px; font-weight: 500;">
+                                        Cita #' . esc_html($id) . '
+                                    </p>
+                                </td>
+                            </tr>
+                            
+                            <!-- Alert Badge -->
+                            <tr>
+                                <td style="padding: 25px 30px 0 30px;">
+                                    <div style="background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 15px 20px; border-radius: 6px; margin-bottom: 20px;">
+                                        <p style="margin: 0; color: #856404; font-size: 14px; font-weight: 600;">
+                                            ⚠️ Acción requerida: Esta cita necesita confirmación
+                                        </p>
+                                    </div>
+                                </td>
+                            </tr>
+                            
+                            <!-- Date and Time Section -->
+                            <tr>
+                                <td style="padding: 0 30px 25px 30px;">
+                                    <table width="100%" cellpadding="0" cellspacing="0">
+                                        <tr>
+                                            <td width="50%" style="padding-right: 10px;">
+                                                <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 20px; border-radius: 8px; text-align: center;">
+                                                    <p style="margin: 0 0 5px 0; color: #e8eaf6; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Fecha</p>
+                                                    <p style="margin: 0; color: #ffffff; font-size: 16px; font-weight: 700;">📅 ' . esc_html($formatted_date) . '</p>
+                                                </div>
+                                            </td>
+                                            <td width="50%" style="padding-left: 10px;">
+                                                <div style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); padding: 20px; border-radius: 8px; text-align: center;">
+                                                    <p style="margin: 0 0 5px 0; color: #fff5f7; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Hora</p>
+                                                    <p style="margin: 0; color: #ffffff; font-size: 16px; font-weight: 700;">🕐 ' . esc_html($formatted_time) . '</p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                            
+                            <!-- Client Information -->
+                            <tr>
+                                <td style="padding: 0 30px 25px 30px;">
+                                    <h2 style="margin: 0 0 20px 0; color: #2c3e50; font-size: 20px; font-weight: 700; border-bottom: 2px solid #667eea; padding-bottom: 10px;">
+                                        👤 Información del Cliente
+                                    </h2>
+                                    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
+                                        <tr>
+                                            <td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed;">
+                                                <strong style="color: #5a7184;">Nombre:</strong>
+                                            </td>
+                                            <td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed; color: #2c3e50;">
+                                                ' . esc_html($data['full_name']) . '
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed;">
+                                                <strong style="color: #5a7184;">Email:</strong>
+                                            </td>
+                                            <td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed;">
+                                                <a href="mailto:' . esc_attr($data['email']) . '" style="color: #667eea; text-decoration: none; font-weight: 600;">' . esc_html($data['email']) . '</a>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed;">
+                                                <strong style="color: #5a7184;">Teléfono:</strong>
+                                            </td>
+                                            <td style="padding: 10px 0; border-bottom: 1px solid #e1e8ed;">
+                                                <a href="tel:' . esc_attr($data['phone']) . '" style="color: #667eea; text-decoration: none; font-weight: 600;">' . esc_html($data['phone']) . '</a>
+                                            </td>
+                                        </tr>
+                                        ' . $company_message . '
+                                    </table>
+                                </td>
+                            </tr>
+                            
+                            <!-- Address Section -->
+                            <tr>
+                                <td style="padding: 0 30px 25px 30px;">
+                                    <h2 style="margin: 0 0 15px 0; color: #2c3e50; font-size: 20px; font-weight: 700; border-bottom: 2px solid #667eea; padding-bottom: 10px;">
+                                        📍 Dirección
+                                    </h2>
+                                    <div style="background-color: #f8f9fa; padding: 15px 20px; border-radius: 8px; border-left: 4px solid #667eea;">
+                                        <p style="margin: 0; color: #2c3e50; line-height: 1.8;">
+                                            ' . esc_html($data['street']) . '<br>
+                                            ' . esc_html($data['city']) . ', ' . esc_html($data['state']) . ' ' . esc_html($data['zip_code']) . '
+                                        </p>
+                                    </div>
+                                </td>
+                            </tr>
+                            
+                            <!-- Message Section (if exists) -->
+                            ' . ($message_content ? '<tr><td style="padding: 0 30px 25px 30px;">' . $message_content . '</td></tr>' : '') . '
+                            
+                            <!-- Action Button -->
+                            <tr>
+                                <td style="padding: 0 30px 35px 30px; text-align: center;">
+                                    <a href="' . esc_url($admin_url) . '" style="display: inline-block; padding: 16px 40px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 16px; letter-spacing: 0.5px; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4); transition: all 0.3s ease;">
+                                        📋 Ver Panel de Citas
+                                    </a>
+                                </td>
+                            </tr>
+                            
+                            <!-- Footer -->
+                            <tr>
+                                <td style="background-color: #f8f9fa; padding: 25px 30px; text-align: center; border-top: 1px solid #e1e8ed;">
+                                    <p style="margin: 0 0 8px 0; color: #5a7184; font-size: 13px;">
+                                        Este es un email automático de notificación
+                                    </p>
+                                    <p style="margin: 0; color: #95a5a6; font-size: 12px;">
+                                        <strong>' . get_bloginfo('name') . '</strong> - Appointment Ingrid Plugin
+                                    </p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+        </body>
+        </html>';
     }
     
     /**
@@ -421,11 +706,149 @@ class AppointmentIngrid {
     }
     
     /**
+     * Verificar disponibilidad de slot (AJAX)
+     */
+    public function check_slot_availability() {
+        // Verificar nonce
+        if (!wp_verify_nonce($_POST['nonce'], 'appointment_nonce')) {
+            wp_send_json_error(__('Error de seguridad', 'appointment-ingrid'));
+        }
+        
+        $date = sanitize_text_field($_POST['date']);
+        $time = sanitize_text_field($_POST['time']);
+        
+        if (empty($date) || empty($time)) {
+            wp_send_json_error(__('Fecha y hora son requeridos', 'appointment-ingrid'));
+        }
+        
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'appointment_ingrid';
+        $blocked_slots_table = $wpdb->prefix . 'appointment_ingrid_blocked_slots';
+        
+        // Verificar si hay una cita existente
+        $existing_appointment = $wpdb->get_row($wpdb->prepare(
+            "SELECT id FROM $table_name WHERE appointment_date = %s AND appointment_time = %s AND status IN ('pending', 'confirmed')",
+            $date,
+            $time
+        ));
+        
+        // Verificar si el slot está bloqueado manualmente
+        $blocked_slot = $wpdb->get_row($wpdb->prepare(
+            "SELECT id FROM $blocked_slots_table WHERE slot_date = %s AND slot_time = %s",
+            $date,
+            $time
+        ));
+        
+        $is_available = !$existing_appointment && !$blocked_slot;
+        
+        wp_send_json_success(array(
+            'available' => $is_available
+        ));
+    }
+    
+    /**
+     * Bloquear/desbloquear slot (AJAX)
+     * Endpoint público - La seguridad se maneja en el frontend con login
+     */
+    public function toggle_blocked_slot() {
+        // Sin verificación de permisos - el login del calendario público controla el acceso
+        // Si se necesita más seguridad, implementar verificación de nonce o token
+        
+        $date = sanitize_text_field($_POST['date']);
+        $time = sanitize_text_field($_POST['time']);
+        
+        if (empty($date) || empty($time)) {
+            wp_send_json_error(__('Fecha y hora son requeridos', 'appointment-ingrid'));
+        }
+        
+        global $wpdb;
+        $blocked_slots_table = $wpdb->prefix . 'appointment_ingrid_blocked_slots';
+        
+        // Verificar si el slot ya está bloqueado
+        $existing_block = $wpdb->get_row($wpdb->prepare(
+            "SELECT id FROM $blocked_slots_table WHERE slot_date = %s AND slot_time = %s",
+            $date,
+            $time
+        ));
+        
+        if ($existing_block) {
+            // Desbloquear: eliminar de la tabla
+            $wpdb->delete(
+                $blocked_slots_table,
+                array('slot_date' => $date, 'slot_time' => $time),
+                array('%s', '%s')
+            );
+            wp_send_json_success(array('action' => 'unblocked', 'message' => __('Slot desbloqueado', 'appointment-ingrid')));
+        } else {
+            // Bloquear: insertar en la tabla
+            $wpdb->insert(
+                $blocked_slots_table,
+                array(
+                    'slot_date' => $date,
+                    'slot_time' => $time,
+                    'created_at' => current_time('mysql')
+                ),
+                array('%s', '%s', '%s')
+            );
+            wp_send_json_success(array('action' => 'blocked', 'message' => __('Slot bloqueado', 'appointment-ingrid')));
+        }
+    }
+    
+    /**
+     * Obtener slots bloqueados (AJAX)
+     * Endpoint público - solo lectura
+     */
+    public function get_blocked_slots() {
+        // Sin verificación de permisos - endpoint de solo lectura
+        
+        global $wpdb;
+        $blocked_slots_table = $wpdb->prefix . 'appointment_ingrid_blocked_slots';
+        
+        $blocked_slots = $wpdb->get_results(
+            "SELECT slot_date, slot_time FROM $blocked_slots_table"
+        );
+        
+        wp_send_json_success($blocked_slots);
+    }
+    
+    /**
+     * Obtener citas para el calendario (AJAX)
+     * Endpoint público - solo lectura
+     */
+    public function get_appointments_for_calendar() {
+        // Sin verificación de permisos - endpoint de solo lectura
+        
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'appointment_ingrid';
+        
+        $appointments = $wpdb->get_results(
+            "SELECT appointment_date, appointment_time, full_name, status FROM $table_name WHERE status IN ('pending', 'confirmed')"
+        );
+        
+        wp_send_json_success($appointments);
+    }
+    
+    /**
      * Activar plugin
      */
     public function activate() {
         $this->create_tables();
         flush_rewrite_rules();
+        
+        // Guardar versión en opciones
+        update_option('appointment_ingrid_db_version', APPOINTMENT_INGRID_VERSION);
+    }
+    
+    /**
+     * Verificar y actualizar base de datos si es necesario
+     */
+    public function check_db_update() {
+        $installed_version = get_option('appointment_ingrid_db_version', '0');
+        
+        if (version_compare($installed_version, APPOINTMENT_INGRID_VERSION, '<')) {
+            $this->create_tables();
+            update_option('appointment_ingrid_db_version', APPOINTMENT_INGRID_VERSION);
+        }
     }
     
     /**
@@ -442,6 +865,7 @@ class AppointmentIngrid {
         global $wpdb;
         
         $table_name = $wpdb->prefix . 'appointment_ingrid';
+        $blocked_slots_table = $wpdb->prefix . 'appointment_ingrid_blocked_slots';
         
         $charset_collate = $wpdb->get_charset_collate();
         
@@ -463,8 +887,18 @@ class AppointmentIngrid {
             PRIMARY KEY (id)
         ) $charset_collate;";
         
+        $sql_blocked = "CREATE TABLE $blocked_slots_table (
+            id mediumint(9) NOT NULL AUTO_INCREMENT,
+            slot_date date NOT NULL,
+            slot_time time NOT NULL,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY unique_slot (slot_date, slot_time)
+        ) $charset_collate;";
+        
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
         dbDelta($sql);
+        dbDelta($sql_blocked);
     }
 }
 

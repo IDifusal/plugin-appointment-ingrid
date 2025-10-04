@@ -5,6 +5,7 @@ class AppointmentPlugin {
         this.selectedDate = null;
         this.selectedTime = null;
         this.currentStep = 1;
+        this.isProcessing = false; // Bandera para prevenir doble guardado
         
         // Horarios de trabajo
         this.workingHours = {
@@ -66,7 +67,15 @@ class AppointmentPlugin {
         if (backStep2) backStep2.addEventListener('click', () => this.goToStep(1));
         if (continueStep2) continueStep2.addEventListener('click', () => this.goToStep(3));
         if (backStep3) backStep3.addEventListener('click', () => this.goToStep(2));
-        if (confirmBtn) confirmBtn.addEventListener('click', () => this.confirmAppointment());
+        if (confirmBtn) {
+            confirmBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!confirmBtn.disabled) {
+                    this.confirmAppointment();
+                }
+            });
+        }
         if (paymentBtn) paymentBtn.addEventListener('click', () => this.proceedToPayment());
         
         // Cerrar modal al hacer clic fuera (con verificación)
@@ -312,21 +321,25 @@ class AppointmentPlugin {
                                         <i class="bi bi-envelope-fill"></i>
                                         <span id="summary-email"></span>
                                     </div>
+                                    <div class="appointment-summary-item">
+                                        <i class="bi bi-cash-coin"></i>
+                                        <span><strong>Costo: $100 USD</strong></span>
+                                    </div>
                                 </div>
                                 <div class="appointment-payment-notice">
                                     <div class="payment-icon">
                                         <i class="bi bi-credit-card-fill"></i>
                                     </div>
-                                    <h4>Proceder al Pago</h4>
-                                    <p>Para completar tu reserva, debes realizar el pago correspondiente. Serás redirigido a nuestra pasarela de pago segura.</p>
+                                    <h4>Proceder al Pago - $100 USD</h4>
+                                    <p>Para completar tu reserva, debes realizar el pago de $100 USD. Serás redirigido a nuestra pasarela de pago segura.</p>
                                     <div class="payment-warning">
                                         <i class="bi bi-exclamation-triangle-fill"></i>
-                                        <span>Importante: Si el monto pagado no es correcto, tu cita será automáticamente cancelada. Asegúrate de completar el pago por el valor exacto.</span>
+                                        <span>Importante: El monto a pagar es de $100 USD exactos. Si el monto pagado no es correcto, tu cita será automáticamente cancelada.</span>
                                     </div>
                                 </div>
                                 <div class="appointment-step-actions">
                                     <button id="proceed-to-payment" class="appointment-btn appointment-btn-primary appointment-btn-payment" style="color:#ffffff">
-                                        <i class="bi bi-credit-card"></i> Ir a Pagar
+                                        <i class="bi bi-credit-card"></i> Pagar $100 USD
                                     </button>
                                 </div>
                             </div>
@@ -420,7 +433,14 @@ class AppointmentPlugin {
             backStep3.setAttribute('data-event-bound', 'true');
         }
         if (confirmBtn && !confirmBtn.hasAttribute('data-event-bound')) {
-            confirmBtn.addEventListener('click', () => this.confirmAppointment());
+            // Usar { once: true } para asegurar que solo se ejecute una vez
+            confirmBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!confirmBtn.disabled) {
+                    this.confirmAppointment();
+                }
+            }, { once: false });
             confirmBtn.setAttribute('data-event-bound', 'true');
         }
         if (paymentBtn && !paymentBtn.hasAttribute('data-event-bound')) {
@@ -460,6 +480,7 @@ class AppointmentPlugin {
         this.selectedDate = null;
         this.selectedTime = null;
         this.currentStep = 1;
+        this.isProcessing = false; // Resetear bandera de procesamiento
         
         const form = document.getElementById('appointment-form');
         const timeSlots = document.getElementById('time-slots');
@@ -622,14 +643,28 @@ class AppointmentPlugin {
         if (!workingHours) return;
         
         const slotsContainer = document.getElementById('slots-container');
-        slotsContainer.innerHTML = '';
+        slotsContainer.innerHTML = '<div class="loading-slots"><i class="bi bi-arrow-clockwise"></i> Verificando disponibilidad...</div>';
         
         // Generar slots de 45 minutos
+        const slots = [];
         for (let hour = workingHours.start; hour < workingHours.end; hour++) {
             // Slot cada hora (45 min de cita + 15 min de descanso)
             const timeSlot = this.createTimeSlot(hour, 0);
-            slotsContainer.appendChild(timeSlot);
+            slots.push(timeSlot);
         }
+        
+        // Limpiar container y agregar slots
+        slotsContainer.innerHTML = '';
+        slots.forEach(slot => slotsContainer.appendChild(slot));
+        
+        // Agregar mensaje de carga
+        const loadingMsg = document.createElement('div');
+        loadingMsg.className = 'loading-slots';
+        loadingMsg.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Verificando disponibilidad...';
+        slotsContainer.appendChild(loadingMsg);
+        
+        // Verificar disponibilidad de cada slot
+        this.checkSlotsAvailability();
     }
     
     createTimeSlot(hour, minute) {
@@ -646,12 +681,76 @@ class AppointmentPlugin {
             <small>45 min</small>
         `;
         
+        // Agregar atributo de tiempo para verificación posterior
+        slotElement.setAttribute('data-time', timeString);
         slotElement.addEventListener('click', () => this.selectTimeSlot(timeString, slotElement));
         
         return slotElement;
     }
     
+    checkSlotsAvailability() {
+        const slots = document.querySelectorAll('.appointment-time-slot');
+        const ajaxUrl = (typeof appointment_ajax !== 'undefined') ? appointment_ajax.ajax_url : '/wp-admin/admin-ajax.php';
+        const nonce = (typeof appointment_ajax !== 'undefined') ? appointment_ajax.nonce : '';
+        
+        if (!nonce) {
+            console.warn('No se puede verificar disponibilidad: nonce no disponible');
+            // Remover mensaje de carga si no hay nonce
+            const loadingMsg = document.querySelector('.loading-slots');
+            if (loadingMsg) loadingMsg.remove();
+            return;
+        }
+        
+        const dateString = this.selectedDate.toISOString().split('T')[0];
+        let checkedSlots = 0;
+        const totalSlots = slots.length;
+        
+        slots.forEach(slot => {
+            const time = slot.getAttribute('data-time');
+            
+            const formData = new FormData();
+            formData.append('action', 'check_slot_availability');
+            formData.append('nonce', nonce);
+            formData.append('date', dateString);
+            formData.append('time', time);
+            
+            fetch(ajaxUrl, {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && !data.data.available) {
+                    slot.classList.add('unavailable');
+                    slot.innerHTML = `
+                        <div>${time}</div>
+                        <small>No disponible</small>
+                    `;
+                    // Remover el event listener
+                    slot.onclick = null;
+                    slot.style.cursor = 'not-allowed';
+                }
+            })
+            .catch(error => {
+                console.error('Error checking slot availability:', error);
+            })
+            .finally(() => {
+                checkedSlots++;
+                if (checkedSlots === totalSlots) {
+                    // Remover mensaje de carga cuando todos los slots estén verificados
+                    const loadingMsg = document.querySelector('.loading-slots');
+                    if (loadingMsg) loadingMsg.remove();
+                }
+            });
+        });
+    }
+    
     selectTimeSlot(time, element) {
+        // No permitir selección si el slot no está disponible
+        if (element.classList.contains('unavailable')) {
+            return;
+        }
+        
         // Remover selección anterior
         document.querySelectorAll('.appointment-time-slot').forEach(slot => {
             slot.classList.remove('selected');
@@ -747,28 +846,30 @@ class AppointmentPlugin {
     }
     
     confirmAppointment() {
+        // Prevenir múltiples ejecuciones simultáneas
+        if (this.isProcessing) {
+            console.warn('Ya se está procesando una cita, ignorando click duplicado');
+            return;
+        }
+        
+        this.isProcessing = true;
+        
         // Verificar si tenemos los datos de AJAX de WordPress
         const ajaxUrl = (typeof appointment_ajax !== 'undefined') ? appointment_ajax.ajax_url : '/wp-admin/admin-ajax.php';
         const nonce = (typeof appointment_ajax !== 'undefined') ? appointment_ajax.nonce : '';
         
         if (!nonce) {
             alert('Error: No se puede procesar la solicitud. Asegúrate de que el plugin esté correctamente activado.');
+            this.isProcessing = false;
             return;
         }
         
         const form = document.getElementById('appointment-form');
         if (!form) {
             alert('Error: No se puede encontrar el formulario. Recarga la página e inténtalo de nuevo.');
+            this.isProcessing = false;
             return;
         }
-        
-        const formData = new FormData(form);
-        
-        // Agregar datos de fecha y hora
-        formData.append('date', this.selectedDate.toISOString().split('T')[0]);
-        formData.append('time', this.selectedTime);
-        formData.append('nonce', nonce);
-        formData.append('action', 'save_appointment');
         
         // Deshabilitar botón mientras se procesa
         const confirmBtn = document.getElementById('confirm-appointment');
@@ -777,7 +878,17 @@ class AppointmentPlugin {
             confirmBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Guardando...';
         }
         
+        // Preparar datos del formulario
+        const formData = new FormData(form);
+        
+        // Agregar datos de fecha y hora
+        formData.append('date', this.selectedDate.toISOString().split('T')[0]);
+        formData.append('time', this.selectedTime);
+        formData.append('nonce', nonce);
+        formData.append('action', 'save_appointment');
+        
         // Enviar via AJAX a WordPress
+        // El backend verificará disponibilidad antes de guardar
         fetch(ajaxUrl, {
             method: 'POST',
             body: formData
@@ -785,20 +896,28 @@ class AppointmentPlugin {
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                // Recopilar datos para mostrar confirmación
+                // Cita guardada exitosamente
                 const appointmentData = {
-                    fullName: formData.get('fullName'),
-                    email: formData.get('email'),
-                    phone: formData.get('phone')
+                    fullName: form.fullName.value,
+                    email: form.email.value,
+                    phone: form.phone.value
                 };
                 
                 this.showConfirmation(appointmentData);
                 this.goToStep(4);
             } else {
+                // Error al guardar
                 const errorMsg = (typeof appointment_ajax !== 'undefined') ? 
                     (data.data || appointment_ajax.strings.error_saving) : 
                     'Error al guardar la cita. Inténtalo de nuevo.';
                 alert(errorMsg);
+                
+                // Si el error es por slot no disponible o bloqueado, volver al paso 1
+                if (data.data && (data.data.includes('disponible') || data.data.includes('bloqueado'))) {
+                    this.goToStep(1);
+                    this.selectedTime = null;
+                    this.selectedDate = null;
+                }
             }
         })
         .catch(error => {
@@ -809,7 +928,8 @@ class AppointmentPlugin {
             alert(errorMsg);
         })
         .finally(() => {
-            // Restaurar botón
+            // Restaurar botón y liberar bandera de procesamiento
+            this.isProcessing = false;
             if (confirmBtn) {
                 confirmBtn.disabled = false;
                 confirmBtn.innerHTML = 'Confirmar y Guardar <i class="bi bi-check-lg"></i>';

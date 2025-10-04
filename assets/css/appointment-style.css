@@ -86,19 +86,28 @@ body {
     gap: 0.5rem;
 }
 
-.close-btn {
+.close-btn,
+.appointment-close-btn {
     background: none;
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.3);
     color: var(--white);
     font-size: 1.5rem;
     cursor: pointer;
     padding: 0.5rem;
-    border-radius: 50%;
+    border-radius: 6px;
     transition: var(--transition);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
 }
 
-.close-btn:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+.close-btn:hover,
+.appointment-close-btn:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.5);
+    transform: rotate(90deg);
 }
 
 .appointment-modal-content {
@@ -283,6 +292,37 @@ body {
     background-color: var(--light-gray);
 }
 
+.appointment-time-slot.unavailable {
+    background-color: #f8f9fa;
+    color: var(--gray);
+    border-color: #e9ecef;
+    cursor: not-allowed !important;
+    opacity: 0.6;
+}
+
+.appointment-time-slot.unavailable:hover {
+    transform: none;
+    background-color: #f8f9fa;
+    border-color: #e9ecef;
+}
+
+.loading-slots {
+    text-align: center;
+    padding: 20px;
+    color: var(--gray);
+    font-style: italic;
+}
+
+.loading-slots i {
+    animation: spin 1s linear infinite;
+    margin-right: 5px;
+}
+
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
 .appointment-time-slot.selected {
     background-color: var(--primary-color);
     border-color: var(--primary-color);
@@ -417,6 +457,28 @@ body {
 .appointment-btn-secondary:hover {
     background-color: var(--primary-color);
     color: var(--white);
+}
+
+/* Botones de navegación del calendario */
+.appointment-nav-btn {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--primary-color);
+    padding: 0.5rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: var(--transition);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+}
+
+.appointment-nav-btn:hover {
+    background: var(--light-gray);
+    border-color: var(--primary-color);
+    transform: scale(1.05);
 }
 
 .appointment-btn:disabled {
@@ -611,13 +673,22 @@ kbd {
     font-size: 1.25rem;
 }
 
-.close-modal{
-    color: #ffffff;
-    border: 1px solid #ffffff;
+.close-modal {
+    color: var(--primary-color);
+    border: 1px solid var(--border-color);
+    background: white;
+    transition: var(--transition);
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--border-radius);
+    font-weight: 500;
 }
-.close-modal:hover{
-    background-color: var(--accent-color);
-    color: #ffffff;
+
+.close-modal:hover {
+    background-color: var(--light-gray);
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0, 29, 85, 0.1);
 }   
 
 /* Utilidades */

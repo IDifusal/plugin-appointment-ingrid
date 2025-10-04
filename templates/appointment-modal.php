@@ -230,50 +230,9 @@ if (!defined('ABSPATH')) {
                             <i class="bi bi-envelope-fill"></i>
                             <span id="summary-email"></span>
                         </div>
-                    </div>
-                    
-                    <div class="appointment-payment-notice">
-                        <div class="payment-icon">
-                            <i class="bi bi-credit-card-fill"></i>
-                        </div>
-                        <h4><?php _e('Proceder al Pago', 'appointment-ingrid'); ?></h4>
-                        <p><?php _e('Para completar tu reserva, debes realizar el pago correspondiente. Serás redirigido a nuestra pasarela de pago segura.', 'appointment-ingrid'); ?></p>
-                        <div class="payment-warning">
-                            <i class="bi bi-exclamation-triangle-fill"></i>
-                            <span><?php _e('Importante: Si el monto pagado no es correcto, tu cita será automáticamente cancelada. Asegúrate de completar el pago por el valor exacto.', 'appointment-ingrid'); ?></span>
-                        </div>
-                    </div>
-                    
-                    <div class="appointment-step-actions">
-                        <button id="proceed-to-payment" class="appointment-btn appointment-btn-primary appointment-btn-payment" style="color:#ffffff">
-                            <i class="bi bi-credit-card"></i> <?php _e('Ir a Pagar', 'appointment-ingrid'); ?>
-                        </button>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Paso 3: Confirmación y Pago (DUPLICADO - ELIMINAR) -->
-            <div id="step-3-old" class="appointment-step" style="display: none !important;">
-                <div class="appointment-confirmation-content">
-                    <div class="appointment-success-icon">
-                        <i class="bi bi-check-circle-fill"></i>
-                    </div>
-                    <h3><?php _e('¡Datos confirmados!', 'appointment-ingrid'); ?></h3>
-                    <p><?php _e('Tus datos han sido registrados correctamente. Ahora procede con el pago para confirmar definitivamente tu cita.', 'appointment-ingrid'); ?></p>
-                    
-                    <div class="appointment-summary">
-                        <h4><?php _e('Resumen de tu cita', 'appointment-ingrid'); ?></h4>
                         <div class="appointment-summary-item">
-                            <i class="bi bi-calendar-event"></i>
-                            <span id="summary-date-time"></span>
-                        </div>
-                        <div class="appointment-summary-item">
-                            <i class="bi bi-person-fill"></i>
-                            <span id="summary-name"></span>
-                        </div>
-                        <div class="appointment-summary-item">
-                            <i class="bi bi-envelope-fill"></i>
-                            <span id="summary-email"></span>
+                            <i class="bi bi-cash-coin"></i>
+                            <span><strong><?php _e('Costo: $100 USD', 'appointment-ingrid'); ?></strong></span>
                         </div>
                     </div>
                     
@@ -281,20 +240,17 @@ if (!defined('ABSPATH')) {
                         <div class="payment-icon">
                             <i class="bi bi-credit-card-fill"></i>
                         </div>
-                        <h4><?php _e('Proceder al Pago', 'appointment-ingrid'); ?></h4>
-                        <p><?php _e('Para completar tu reserva, debes realizar el pago correspondiente. Serás redirigido a nuestra pasarela de pago segura.', 'appointment-ingrid'); ?></p>
+                        <h4><?php _e('Proceder al Pago - $100 USD', 'appointment-ingrid'); ?></h4>
+                        <p><?php _e('Para completar tu reserva, debes realizar el pago de $100 USD. Serás redirigido a nuestra pasarela de pago segura.', 'appointment-ingrid'); ?></p>
                         <div class="payment-warning">
                             <i class="bi bi-exclamation-triangle-fill"></i>
-                            <span><?php _e('Importante: Si el monto pagado no es correcto, tu cita será automáticamente cancelada. Asegúrate de completar el pago por el valor exacto.', 'appointment-ingrid'); ?></span>
+                            <span><?php _e('Importante: El monto a pagar es de $100 USD exactos. Si el monto pagado no es correcto, tu cita será automáticamente cancelada.', 'appointment-ingrid'); ?></span>
                         </div>
                     </div>
                     
                     <div class="appointment-step-actions">
-                        <button id="back-to-form" class="appointment-btn appointment-btn-secondary">
-                            <i class="bi bi-arrow-left"></i> <?php _e('Modificar Datos', 'appointment-ingrid'); ?>
-                        </button>
                         <button id="proceed-to-payment" class="appointment-btn appointment-btn-primary appointment-btn-payment" style="color:#ffffff">
-                            <i class="bi bi-credit-card"></i> <?php _e('Ir a Pagar', 'appointment-ingrid'); ?>
+                            <i class="bi bi-credit-card"></i> <?php _e('Pagar $100 USD', 'appointment-ingrid'); ?>
                         </button>
                     </div>
                 </div>

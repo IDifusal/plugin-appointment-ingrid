@@ -8,6 +8,49 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+// Procesar formulario de prueba de email
+if (isset($_POST['test_email']) && wp_verify_nonce($_POST['test_email_nonce'], 'appointment_test_email_nonce')) {
+    $test_email = sanitize_email($_POST['test_email_address']);
+    
+    if (is_email($test_email)) {
+        $subject = 'Prueba de Email - Appointment Ingrid';
+        $message = '
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="UTF-8"></head>
+        <body style="font-family: Arial, sans-serif; padding: 20px; background-color: #f5f5f5;">
+            <div style="max-width: 600px; margin: 0 auto; background-color: white; padding: 30px; border-radius: 8px;">
+                <h2 style="color: #667eea;">✅ Prueba de Email Exitosa</h2>
+                <p>Este es un email de prueba desde el plugin <strong>Appointment Ingrid</strong>.</p>
+                <p>Si recibes este mensaje, significa que tu configuración SMTP/Mailgun está funcionando correctamente.</p>
+                <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
+                <p style="color: #666; font-size: 12px;">
+                    Enviado desde: ' . get_bloginfo('name') . '<br>
+                    Fecha: ' . date_i18n('d/m/Y H:i:s') . '
+                </p>
+            </div>
+        </body>
+        </html>';
+        
+        $headers = array(
+            'Content-Type: text/html; charset=UTF-8',
+            'From: ' . get_bloginfo('name') . ' <' . get_option('admin_email') . '>'
+        );
+        
+        $result = wp_mail($test_email, $subject, $message, $headers);
+        
+        if ($result) {
+            echo '<div class="notice notice-success"><p>✅ ' . __('Email de prueba enviado exitosamente a:', 'appointment-ingrid') . ' <strong>' . esc_html($test_email) . '</strong>. ' . __('Revisa tu bandeja de entrada (y spam).', 'appointment-ingrid') . '</p></div>';
+            error_log('Appointment Ingrid: Email de prueba enviado exitosamente a ' . $test_email);
+        } else {
+            echo '<div class="notice notice-error"><p>❌ ' . __('Error al enviar el email de prueba. Verifica tu configuración SMTP/Mailgun.', 'appointment-ingrid') . '</p></div>';
+            error_log('Appointment Ingrid: Error al enviar email de prueba a ' . $test_email);
+        }
+    } else {
+        echo '<div class="notice notice-error"><p>' . __('El email ingresado no es válido.', 'appointment-ingrid') . '</p></div>';
+    }
+}
+
 // Procesar formulario de configuración
 if (isset($_POST['submit']) && wp_verify_nonce($_POST['settings_nonce'], 'appointment_settings_nonce')) {
     // Guardar configuraciones
@@ -27,6 +70,7 @@ if (isset($_POST['submit']) && wp_verify_nonce($_POST['settings_nonce'], 'appoin
     update_option('appointment_ingrid_slot_duration', intval($_POST['slot_duration']));
     update_option('appointment_ingrid_advance_days', intval($_POST['advance_days']));
     update_option('appointment_ingrid_admin_email', sanitize_email($_POST['admin_email']));
+    update_option('appointment_ingrid_admin_notification_emails', sanitize_textarea_field($_POST['admin_notification_emails']));
     update_option('appointment_ingrid_confirmation_email', sanitize_text_field($_POST['confirmation_email']));
     
     echo '<div class="notice notice-success"><p>' . __('Configuración guardada exitosamente.', 'appointment-ingrid') . '</p></div>';
@@ -46,6 +90,7 @@ $working_hours = get_option('appointment_ingrid_working_hours', array(
 $slot_duration = get_option('appointment_ingrid_slot_duration', 45);
 $advance_days = get_option('appointment_ingrid_advance_days', 1);
 $admin_email = get_option('appointment_ingrid_admin_email', get_option('admin_email'));
+$admin_notification_emails = get_option('appointment_ingrid_admin_notification_emails', get_option('admin_email'));
 $confirmation_email = get_option('appointment_ingrid_confirmation_email', 'yes');
 
 $day_names = array(
@@ -152,7 +197,22 @@ $day_names = array(
                     </th>
                     <td>
                         <input type="email" name="admin_email" id="admin_email" value="<?php echo esc_attr($admin_email); ?>" class="regular-text">
-                        <p class="description"><?php _e('Email donde se enviarán las notificaciones de nuevas citas.', 'appointment-ingrid'); ?></p>
+                        <p class="description"><?php _e('Email principal del administrador.', 'appointment-ingrid'); ?></p>
+                    </td>
+                </tr>
+                
+                <!-- Emails de notificación para administradores -->
+                <tr>
+                    <th scope="row">
+                        <label for="admin_notification_emails"><?php _e('Emails de notificación', 'appointment-ingrid'); ?></label>
+                    </th>
+                    <td>
+                        <textarea name="admin_notification_emails" id="admin_notification_emails" rows="3" class="large-text"><?php echo esc_textarea($admin_notification_emails); ?></textarea>
+                        <p class="description">
+                            <strong>⚠️ IMPORTANTE:</strong> <?php _e('Estos son los emails que recibirán notificaciones cuando se registre una nueva cita.', 'appointment-ingrid'); ?><br>
+                            <?php _e('Ingresa los emails separados por comas. Ejemplo: admin1@ejemplo.com, admin2@ejemplo.com', 'appointment-ingrid'); ?><br>
+                            <strong><?php _e('NO se envían emails a los usuarios/clientes.', 'appointment-ingrid'); ?></strong>
+                        </p>
                     </td>
                 </tr>
                 
@@ -176,11 +236,11 @@ $day_names = array(
             </tbody>
         </table>
         
-        <h2><?php _e('Shortcode', 'appointment-ingrid'); ?></h2>
+        <h2><?php _e('Shortcodes', 'appointment-ingrid'); ?></h2>
         <table class="form-table">
             <tbody>
                 <tr>
-                    <th scope="row"><?php _e('Código para insertar', 'appointment-ingrid'); ?></th>
+                    <th scope="row"><?php _e('Formulario de Citas', 'appointment-ingrid'); ?></th>
                     <td>
                         <code>[appointment_booking]</code>
                         <p class="description"><?php _e('Copia este shortcode en cualquier página o entrada donde quieras mostrar el formulario de citas.', 'appointment-ingrid'); ?></p>
@@ -192,11 +252,78 @@ $day_names = array(
                         </ul>
                     </td>
                 </tr>
+                <tr>
+                    <th scope="row"><?php _e('Calendario Público de Gestión', 'appointment-ingrid'); ?></th>
+                    <td>
+                        <code>[ingrid_calendar]</code>
+                        <p class="description"><?php _e('Muestra el calendario de gestión de slots en una página pública (requiere login independiente).', 'appointment-ingrid'); ?></p>
+                        
+                        <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin-top: 10px;">
+                            <strong>💡 Recomendación:</strong><br>
+                            <?php _e('Crea una página llamada "Ingrid Calendar" con slug "/ingrid-calendar" y agrega este shortcode para tener un calendario público de gestión.', 'appointment-ingrid'); ?>
+                            <br><br>
+                            <strong><?php _e('Credenciales por defecto:', 'appointment-ingrid'); ?></strong><br>
+                            <?php _e('Usuario: admin | Contraseña: ingrid2025#', 'appointment-ingrid'); ?>
+                            <br><br>
+                            <a href="<?php echo esc_url(APPOINTMENT_INGRID_PLUGIN_URL . 'CALENDARIO-PUBLICO.md'); ?>" target="_blank" style="color: #0073aa;">
+                                📖 <?php _e('Ver documentación completa', 'appointment-ingrid'); ?>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
             </tbody>
         </table>
         
         <?php submit_button(__('Guardar configuración', 'appointment-ingrid')); ?>
     </form>
+    
+    <!-- Sección de prueba de email -->
+    <hr style="margin: 40px 0;">
+    <h2><?php _e('🧪 Prueba de Envío de Email (SMTP/Mailgun)', 'appointment-ingrid'); ?></h2>
+    <p><?php _e('Usa esta herramienta para verificar que tu configuración SMTP/Mailgun está funcionando correctamente.', 'appointment-ingrid'); ?></p>
+    
+    <form method="post" action="" style="background: #fff; padding: 20px; border: 1px solid #ccc; border-radius: 5px; max-width: 600px;">
+        <?php wp_nonce_field('appointment_test_email_nonce', 'test_email_nonce'); ?>
+        
+        <table class="form-table">
+            <tbody>
+                <tr>
+                    <th scope="row">
+                        <label for="test_email_address"><?php _e('Email de prueba', 'appointment-ingrid'); ?></label>
+                    </th>
+                    <td>
+                        <input type="email" name="test_email_address" id="test_email_address" class="regular-text" value="<?php echo esc_attr($admin_notification_emails); ?>" required>
+                        <p class="description"><?php _e('Ingresa el email donde quieres recibir el mensaje de prueba.', 'appointment-ingrid'); ?></p>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        
+        <input type="submit" name="test_email" class="button button-secondary" value="<?php _e('📧 Enviar Email de Prueba', 'appointment-ingrid'); ?>">
+        
+        <div style="margin-top: 15px; padding: 12px; background: #fff3cd; border-left: 4px solid #ffc107; border-radius: 4px;">
+            <strong>💡 <?php _e('Notas importantes:', 'appointment-ingrid'); ?></strong>
+            <ul style="margin: 10px 0 0 0; padding-left: 20px;">
+                <li><?php _e('Si no recibes el email, revisa tu carpeta de spam/correo no deseado.', 'appointment-ingrid'); ?></li>
+                <li><?php _e('Si el email no llega, verifica que tu plugin SMTP (ej. WP Mail SMTP, Post SMTP) esté correctamente configurado con Mailgun.', 'appointment-ingrid'); ?></li>
+                <li><?php _e('Puedes revisar los logs de error de WordPress en wp-content/debug.log si tienes WP_DEBUG activado.', 'appointment-ingrid'); ?></li>
+            </ul>
+        </div>
+    </form>
+    
+    <!-- Información de debugging -->
+    <hr style="margin: 40px 0;">
+    <h2><?php _e('📋 Información de Debugging', 'appointment-ingrid'); ?></h2>
+    <div style="background: #f8f9fa; padding: 20px; border: 1px solid #ddd; border-radius: 5px; font-family: monospace; font-size: 12px; max-width: 800px;">
+        <p><strong><?php _e('Email del administrador de WordPress:', 'appointment-ingrid'); ?></strong> <?php echo esc_html(get_option('admin_email')); ?></p>
+        <p><strong><?php _e('Emails configurados para notificaciones:', 'appointment-ingrid'); ?></strong> <?php echo esc_html($admin_notification_emails ? $admin_notification_emails : 'No configurado'); ?></p>
+        <p><strong><?php _e('Nombre del sitio:', 'appointment-ingrid'); ?></strong> <?php echo esc_html(get_bloginfo('name')); ?></p>
+        <p><strong><?php _e('Función de mail:', 'appointment-ingrid'); ?></strong> <?php echo function_exists('wp_mail') ? '✅ wp_mail() disponible' : '❌ wp_mail() no disponible'; ?></p>
+        <p style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #ddd;">
+            <strong><?php _e('Para ver logs detallados:', 'appointment-ingrid'); ?></strong><br>
+            <?php _e('Los mensajes de log se guardan en el error log de PHP. Busca mensajes que comiencen con "Appointment Ingrid:".', 'appointment-ingrid'); ?>
+        </p>
+    </div>
 </div>
 
 <script>

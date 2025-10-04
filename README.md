@@ -8,6 +8,7 @@ Un plugin completo de WordPress para gestionar citas con interfaz tipo Calendly,
 - **Interfaz tipo Calendly**: Selección intuitiva de fecha y hora
 - **Triggers globales**: Cualquier botón con clase `appointment-button` abre el modal
 - **Panel de administración**: Gestión completa de citas desde el admin de WP
+- **Gestión de slots con FullCalendar**: Bloquea y desbloquea slots manualmente desde el admin
 - **Base de datos**: Almacenamiento seguro en tablas de WordPress
 - **Shortcode**: `[appointment_booking]` para insertar en cualquier página
 - **AJAX**: Procesamiento asíncrono sin recargar página
@@ -79,6 +80,7 @@ Cualquier botón con la clase `appointment-button` abrirá automáticamente el m
 
 ### Panel de administración:
 - **Citas > Todas las Citas**: Ver y gestionar todas las citas
+- **Citas > Gestión de Slots**: Bloquear/desbloquear slots manualmente con FullCalendar
 - **Citas > Configuración**: Personalizar horarios y opciones
 
 ## 🛠️ Estructura del plugin
@@ -95,8 +97,8 @@ plugin-appointment-ingrid/
 │   └── appointment-modal.php        # Template del modal de citas
 ├── admin/
 │   ├── appointments-list.php        # Lista de citas en el admin
+│   ├── calendar-admin.php           # Gestión de slots con FullCalendar
 │   └── settings.php                 # Página de configuración
-├── languages/                       # Archivos de traducción
 ├── example-usage.html               # Ejemplo de uso del plugin
 └── README.md                        # Documentación
 ```
@@ -111,11 +113,18 @@ Configurable desde **Citas > Configuración**:
 - Días de anticipación mínima
 
 ### Base de datos
-El plugin crea automáticamente la tabla `wp_appointment_ingrid` con:
+El plugin crea automáticamente las siguientes tablas:
+
+**`wp_appointment_ingrid`**:
 - Información de la cita (fecha, hora, estado)
 - Datos del cliente (nombre, email, teléfono, dirección)
 - Información adicional (empresa, mensaje)
 - Timestamps de creación
+
+**`wp_appointment_ingrid_blocked_slots`**:
+- Slots bloqueados manualmente por el administrador
+- Fecha y hora del slot
+- Timestamp de creación del bloqueo
 
 ### Estados de citas
 - **Pendiente**: Recién creada, esperando confirmación
@@ -131,6 +140,18 @@ El plugin crea automáticamente la tabla `wp_appointment_ingrid` con:
 - Cambiar estado de citas
 - Ver detalles completos de cada cita
 - Estadísticas rápidas por estado
+
+### Gestión de Slots (FullCalendar)
+- **Acceso seguro**: Login simple con credenciales (admin / ingrid2025#)
+- **Vista de calendario interactiva**: Interfaz visual con FullCalendar
+- **Bloqueo manual de slots**: Haz clic en cualquier slot para bloquearlo
+- **Desbloqueo fácil**: Haz clic en un slot bloqueado para desbloquearlo
+- **Visualización de citas**: Ve las citas confirmadas y pendientes en el calendario
+- **Códigos de color**:
+  - 🔴 Rojo: Slots bloqueados manualmente
+  - 🟢 Verde: Citas confirmadas
+  - 🟡 Amarillo: Citas pendientes
+- **Lógica de disponibilidad**: Los slots bloqueados no aparecen como disponibles para los usuarios
 
 ### Configuración
 - Horarios de trabajo personalizables
